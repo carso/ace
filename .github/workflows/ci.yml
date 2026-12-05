@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test-publish:
+    # win-x64 self-contained distribution (SRS §14) — build.ps1 uses PowerShell
+    # staging + Compress-Archive, so run on a Windows runner.
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+          cache: true
+          cache-dependency-path: Directory.Packages.props
+
+      - name: Build, test and publish (build.ps1)
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Upload CLI + MCP server artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ace-win-x64
+          path: dist/win-x64/*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Qoder plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ace-qoder-plugin
+          path: plugin/ace-qoder.zip
+          if-no-files-found: error
+          retention-days: 14
