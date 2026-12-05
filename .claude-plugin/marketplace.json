@@ -1,0 +1,20 @@
+{
+  "name": "ace-local",
+  "owner": {
+    "name": "ACE"
+  },
+  "metadata": {
+    "description": "Local marketplace for the ACE (Agent Context Engine) Claude Code plugin.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "ace",
+      "source": "./plugin/claude",
+      "description": "Change impact, risk, affected tests, regression scope and repository context via the bundled ACE MCP server.",
+      "version": "0.1.0",
+      "category": "development",
+      "keywords": ["change-impact", "regression", "code-graph", "mcp"]
+    }
+  ]
+}
