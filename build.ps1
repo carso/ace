@@ -9,6 +9,7 @@
 #   plugin\qoder\dist\win-x64\*      (in-package copy of the MCP server so the
 #                                     Qoder plugin folder is self-contained)
 #   plugin\codex\dist\win-x64\*      (same in-package copy for the Codex plugin)
+#   plugin\gemini\dist\win-x64\*     (same in-package copy for the Gemini extension)
 
 param(
     [switch]$SkipTests
@@ -59,26 +60,28 @@ try {
         Compress-Archive -DestinationPath $zipPath
     Write-Host "    -> $zipPath ($('{0:N0}' -f (Get-Item $zipPath).Length) bytes)" -ForegroundColor Green
 
-    # Stage the same published MCP server inside the Codex plugin package
-    # (plugin\codex\.mcp.json points at dist/win-x64/Ace.Mcp.Server.exe).
-    Write-Host '==> staging MCP server into plugin\codex\dist\win-x64 (self-contained plugin)' -ForegroundColor Cyan
-    $codexDist = Join-Path (Join-Path (Join-Path 'plugin' 'codex') 'dist') 'win-x64'
-    if (Test-Path $codexDist) {
-        Remove-Item $codexDist -Recurse -Force
-    }
-    New-Item -ItemType Directory -Path $codexDist -Force | Out-Null
-    Copy-Item (Join-Path $pluginDist 'Ace.Mcp.Server.exe') -Destination $codexDist
+    # Stage the same published MCP server inside the Codex and Gemini plugin
+    # packages (their manifests point at dist/win-x64/Ace.Mcp.Server.exe).
+    foreach ($adapter in 'codex', 'gemini') {
+        Write-Host "==> staging MCP server into plugin\$adapter\dist\win-x64 (self-contained plugin)" -ForegroundColor Cyan
+        $adapterDist = Join-Path (Join-Path (Join-Path 'plugin' $adapter) 'dist') 'win-x64'
+        if (Test-Path $adapterDist) {
+            Remove-Item $adapterDist -Recurse -Force
+        }
+        New-Item -ItemType Directory -Path $adapterDist -Force | Out-Null
+        Copy-Item (Join-Path $pluginDist 'Ace.Mcp.Server.exe') -Destination $adapterDist
 
-    Write-Host '==> creating Codex plugin zip (plugin\ace-codex.zip)' -ForegroundColor Cyan
-    $codexZipPath = Join-Path 'plugin' 'ace-codex.zip'
-    if (Test-Path $codexZipPath) {
-        Remove-Item $codexZipPath -Force
+        Write-Host "==> creating $adapter plugin zip (plugin\ace-$adapter.zip)" -ForegroundColor Cyan
+        $adapterZipPath = Join-Path 'plugin' "ace-$adapter.zip"
+        if (Test-Path $adapterZipPath) {
+            Remove-Item $adapterZipPath -Force
+        }
+        # Zip the CONTENTS of plugin\<adapter> so the archive root contains the
+        # manifest directly (same rule as the Qoder package).
+        Get-ChildItem (Join-Path 'plugin' $adapter) -Force |
+            Compress-Archive -DestinationPath $adapterZipPath
+        Write-Host "    -> $adapterZipPath ($('{0:N0}' -f (Get-Item $adapterZipPath).Length) bytes)" -ForegroundColor Green
     }
-    # Zip the CONTENTS of plugin\codex so the archive root contains
-    # .codex-plugin/plugin.json directly (same rule as the Qoder package).
-    Get-ChildItem (Join-Path 'plugin' 'codex') -Force |
-        Compress-Archive -DestinationPath $codexZipPath
-    Write-Host "    -> $codexZipPath ($('{0:N0}' -f (Get-Item $codexZipPath).Length) bytes)" -ForegroundColor Green
 
     Write-Host '==> dotnet publish Ace.Cli as ace.exe (win-x64, self-contained, single file)' -ForegroundColor Cyan
     dotnet publish src\Ace.Cli\Ace.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o dist\win-x64
@@ -89,7 +92,9 @@ try {
     Write-Host '==> Plugin package contents (plugin\qoder\dist\win-x64):' -ForegroundColor Green
     Get-ChildItem $pluginDist | Format-Table Name, Length, LastWriteTime
     Write-Host '==> Codex plugin package contents (plugin\codex\dist\win-x64):' -ForegroundColor Green
-    Get-ChildItem $codexDist | Format-Table Name, Length, LastWriteTime
+    Get-ChildItem (Join-Path (Join-Path (Join-Path 'plugin' 'codex') 'dist') 'win-x64') | Format-Table Name, Length, LastWriteTime
+    Write-Host '==> Gemini extension package contents (plugin\gemini\dist\win-x64):' -ForegroundColor Green
+    Get-ChildItem (Join-Path (Join-Path (Join-Path 'plugin' 'gemini') 'dist') 'win-x64') | Format-Table Name, Length, LastWriteTime
 }
 finally {
     Pop-Location
