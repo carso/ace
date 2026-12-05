@@ -1,0 +1,13 @@
+{
+  "name": "ace",
+  "version": "0.1.0",
+  "description": "Change impact, risk, affected tests, regression scope and repository context for code changes. All intelligence lives in ACE Core and is exposed through the ACE MCP server; this extension is a thin Gemini CLI adapter.",
+  "mcpServers": {
+    "ace": {
+      "command": "${extensionPath}${/}dist${/}win-x64${/}Ace.Mcp.Server.exe",
+      "args": [],
+      "cwd": "${extensionPath}"
+    }
+  },
+  "contextFileName": "GEMINI.md"
+}

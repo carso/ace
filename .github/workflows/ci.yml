@@ -57,3 +57,11 @@ jobs:
           path: plugin/ace-codex.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Gemini extension package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ace-gemini-extension
+          path: plugin/ace-gemini.zip
+          if-no-files-found: error
+          retention-days: 14
