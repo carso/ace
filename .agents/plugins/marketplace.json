@@ -1,0 +1,20 @@
+{
+  "name": "ace-local",
+  "interface": {
+    "displayName": "ACE Local Plugins"
+  },
+  "plugins": [
+    {
+      "name": "ace",
+      "source": {
+        "source": "local",
+        "path": "./plugin/codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}
