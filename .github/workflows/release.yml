@@ -34,3 +34,4 @@ jobs:
             dist/win-x64/ace.exe
             dist/win-x64/Ace.Mcp.Server.exe
             plugin/ace-qoder.zip
+            plugin/ace-codex.zip

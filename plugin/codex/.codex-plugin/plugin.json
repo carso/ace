@@ -1,0 +1,33 @@
+{
+  "name": "ace",
+  "version": "0.1.0",
+  "description": "Change impact, risk, affected tests, regression scope and repository context for code changes. All intelligence lives in ACE Core and is exposed through the ACE MCP server; this plugin is a thin Codex adapter.",
+  "author": {
+    "name": "ACE"
+  },
+  "repository": "https://github.com/carso/ace",
+  "license": "MIT",
+  "keywords": [
+    "ace",
+    "change-impact",
+    "regression",
+    "code-graph",
+    "repository-context",
+    "mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "ACE - Agent Context Engine",
+    "shortDescription": "Change impact, risk, affected tests, regression scope and repository context.",
+    "longDescription": "ACE builds a deterministic code graph for the repository and exposes change impact analysis, risk scoring, affected-test selection, regression scope recommendations and ranked repository context through MCP tools. Use it before reviewing, committing or merging a change, or when grounding in an unfamiliar codebase.",
+    "developerName": "ACE",
+    "category": "Developer Tools",
+    "capabilities": ["Read"],
+    "defaultPrompt": [
+      "Use ACE to analyze the impact of my current working tree changes.",
+      "Use ACE to recommend a regression testing scope for HEAD~1..HEAD.",
+      "Use ACE to give me an overview of this repository."
+    ]
+  }
+}

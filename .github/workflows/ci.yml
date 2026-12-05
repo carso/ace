@@ -49,3 +49,11 @@ jobs:
           path: plugin/ace-qoder.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Codex plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ace-codex-plugin
+          path: plugin/ace-codex.zip
+          if-no-files-found: error
+          retention-days: 14
