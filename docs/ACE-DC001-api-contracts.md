@@ -55,6 +55,9 @@ emit a structured log line → return a typed DTO.
 | `GetDependentsAsync`        | `dependents_get`      | `(string repo, string symbolOrNodeId, CancellationToken) → NodeSetResult` |
 | `ExpandNodeAsync`           | `graph_expand`        | `(string repo, string nodeId, int depth = 2, GraphQueryFilters? filters, CancellationToken) → ExpandResult` |
 | `FindRelationshipPathAsync` | `path_find`           | `(string repo, string fromId, string toId, GraphQueryFilters? filters, int maxDepth = 3, CancellationToken) → PathResult` |
+| `GetRelationshipEvidenceAsync` † | `relationship_evidence_get` | `(string repo, string relationshipId, CancellationToken) → GraphEvidence?` |
+
+† Added in the ACE-DC-001 follow-up slice (review finding m-3) — see §2.4.
 
 Argument rules:
 
@@ -67,6 +70,8 @@ Argument rules:
   existing `GetDependenciesAsync` ergonomics).
 - `depth` / `maxDepth` — must be ≥ 0; out-of-range produces `ArgumentOutOfRangeException`.
 - `filters` — `null` is equivalent to an empty `GraphQueryFilters` (no filter).
+- `relationshipId` (`GetRelationshipEvidenceAsync`) — required; whitespace rejected with
+  `ArgumentException`. An **unknown** id returns `null` (typed empty), never an exception.
 
 ### 2.3 `AceStatus` extensions (NFR-13)
 
@@ -79,6 +84,33 @@ int     SchemaVersion        // GraphSchema.CurrentVersion
 ```
 
 These are observable through `ace status --json` and `ace_status` (MCP).
+
+### 2.4 Relationship-evidence read (additive, m-3 follow-up slice)
+
+`GraphEvidence` (REQ-DC001-16) was specified as a read-model but not reachable from any
+production path. It is now wired **purely additively** — no existing DTO shape, field name
+or JSON payload is touched (ADR-001 wire-freeze honoured):
+
+```csharp
+Task<GraphEvidence?> GetRelationshipEvidenceAsync(
+    string repositoryPath, string relationshipId, CancellationToken cancellationToken = default)
+```
+
+- Composition: `RelationshipVocabulary.ToEvidence(GraphEdge edge, GraphNode source, GraphNode target)`
+  maps an edge + its endpoint nodes onto the record. `RelationshipId` prefers the annotated
+  `edge.RelationshipId`, falling back to `RelationshipGraph.ComputeRelationshipId(source, type, target)`
+  (ADR-003), so the projection is deterministic.
+- Resolution: `GraphQueryService.GetRelationshipEvidence(relationshipId)` scans
+  `RelationshipGraph.OutgoingIndex` (the deduplicated annotated edge index) for the matching
+  `RelationshipId`, ordinal comparison; returns `null` when absent. Read-only — it does not
+  mutate the snapshot.
+- Facade behaviour: `await GetSessionAsync(repositoryPath)` → `session.Query.GetRelationshipEvidence(...)`
+  → structured log `ACE relationship_evidence_get repository=… durationMs=… relationship=… found=…`
+  → `GraphEvidence?`. Unknown ids yield `null` (typed empty, contract-consistent with
+  `node_get`); blank ids raise `ArgumentException`.
+- **Adapter exposure:** facade-only in this slice. No `ace_relationship_evidence_get` MCP tool
+  and no CLI verb were added, so §3 and §4 are unchanged and the adapter tool lists
+  (`plugin/**/repository-context/SKILL.md`) remain accurate.
 
 ## 3. MCP server — `src/Ace.Mcp.Server/Tools/GraphTools.cs`
 
@@ -220,10 +252,21 @@ canonical PascalCase form via `AceJson.Options`.
   content-addressed and stable, ADR-003).
 - The MCP layer does not introduce random ids, timestamps or ordering surprises: edges
   inside every list are sorted by `RelationshipId`; nodes are sorted by `Id`.
+- **Follow-up slice (N-1):** when every freshness gate passes, `LoadSession` reuses the
+  persisted aggregate instead of re-running `RelationshipGraph.Create`, so
+  `metadata.builtAtUtc` on a cache-miss load now reports the **persisted build timestamp**
+  rather than the load timestamp. This makes repeated loads byte-stable (strictly more
+  deterministic); `graphId`, `repositoryRevision`, `schemaVersion`, node/edge sets and all
+  query results are unchanged, and no additional `graph.json` write occurs. Rebuild paths
+  (first build, schema/analyzer/revision mismatch, changed files) still stamp a fresh
+  `builtAtUtc`.
 
 ## 7. Versioning
 
 - **API contract version:** unchanged — `ACE v1` (facade), `ACE MCP v1` (server).
+- **Follow-up slice (m-3):** `GetRelationshipEvidenceAsync` is an *additive* facade read — it
+  introduces no new DTO, renames no wire field and adds no MCP tool/CLI verb, so both contract
+  versions above are unchanged.
 - **Graph schema version:** `GraphSchema.CurrentVersion = 1` (ADR-004). A breaking change to
   the persisted `graph.json` shape increments this value; loaders treat a major mismatch as
   absent → rebuild. See `docs/ACE-DC001-persistence-strategy.md`.

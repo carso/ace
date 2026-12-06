@@ -66,7 +66,7 @@ strings, ordinal values and round-trip behaviour are identical.
 | `GraphNodeType`     | `Models/GraphModel.cs::NodeType` — intentional name mapping: the pre-existing `NodeType` enum is kept as the single source of truth; no second node-type enum is created (ADR-001, reuse constraint REQ-DC001-02). `RelationshipVocabulary.GraphNodeTypeAliasNote` records the alias. | alias of existing enum |
 | `RelationshipType`  | `Models/GraphModel.cs::EdgeType` — alias only; MCP/CLI surfaces adopt the term (`relationshipTypes`, `--relationship-type`). `RelationshipVocabulary.RelationshipTypeAliasNote` records it. | alias of existing enum |
 | `DiscoveryMethod`   | `Models/GraphModel.cs::Confidence` (`Observed`, `Calculated`, `Inferred`) via `RelationshipVocabulary.DiscoveryMethodOf(edge)`. | alias of existing enum |
-| `GraphEvidence`     | `Graph/RelationshipVocabulary.cs::GraphEvidence`      | new read-model DTO |
+| `GraphEvidence`     | `Graph/RelationshipVocabulary.cs::GraphEvidence` — composed by `RelationshipVocabulary.ToEvidence(edge, source, target)`, served by `GraphQueryService.GetRelationshipEvidence(relationshipId)` and `AceEngineFacade.GetRelationshipEvidenceAsync(repo, relationshipId)` (m-3 follow-up slice) | new read-model DTO, wired |
 
 Two code-level aliases are
 provided in `Graph/RelationshipVocabulary.cs` for terminology clarity:
@@ -80,6 +80,16 @@ provided in `Graph/RelationshipVocabulary.cs` for terminology clarity:
 
 `GraphEvidence` is a read-model DTO composed of existing `GraphEdge` fields; the
 `ImpactEngine.TraceEvidence` path continues to read `GraphEdge` directly (REQ-DC001-16 AC).
+
+> **Follow-up slice (review finding m-3).** `GraphEvidence` was declared but had no production
+> consumer — a dead type against a spec requirement. It is now reachable through exactly one
+> additive path: `RelationshipVocabulary.ToEvidence(GraphEdge, GraphNode, GraphNode)` is the
+> single composition point (pure projection: `RelationshipId` = annotated `edge.RelationshipId`
+> when present, else `RelationshipGraph.ComputeRelationshipId(source, type, target)`; every other
+> field copied from the edge), consumed by `GraphQueryService.GetRelationshipEvidence` (operation
+> 9) and surfaced by `AceEngineFacade.GetRelationshipEvidenceAsync`. No persisted field, model
+> type or wire name was added or renamed (ADR-001, ADR-003 unchanged); the projection is
+> deterministic and read-only.
 
 ## 3. `GraphMetadata` (REQ-DC001-12)
 
@@ -184,8 +194,8 @@ The following are explicitly out of scope for ACE-DC-001 (design §2.2, §9):
 | `src/Ace.Core/Models/GraphSnapshot.cs`                  | Renderer-neutral DTOs + filter/result records. |
 | `src/Ace.Core/Graph/RelationshipGraph.cs`               | Aggregate + `GraphBuildRequest` + RI gate + id computation. |
 | `src/Ace.Core/Graph/GraphIntegrityException.cs`         | RI-gate exception. |
-| `src/Ace.Core/Graph/RelationshipVocabulary.cs`          | Alias helpers (RelationshipType, DiscoveryMethod). |
-| `src/Ace.Core/Graph/GraphQueryService.cs`               | Eight read operations. |
+| `src/Ace.Core/Graph/RelationshipVocabulary.cs`          | Alias helpers (RelationshipType, DiscoveryMethod) + `ToEvidence` composition of the `GraphEvidence` read-model. |
+| `src/Ace.Core/Graph/GraphQueryService.cs`               | Nine read operations (incl. `GetRelationshipEvidence`). |
 | `src/Ace.Core/Graph/GraphBuilder.cs` (`BuildSnapshot`)  | Snapshot factory; existing `Build` untouched. |
 | `src/Ace.Core/Graph/JsonGraphStore.cs`                  | Additive `metadata` block, snapshot overloads, staleness gates. |
-| `src/Ace.Core/Services/AceEngineFacade.cs`              | Seven new graph operations + content-hash fallback wiring. |
+| `src/Ace.Core/Services/AceEngineFacade.cs`              | Seven new graph operations + `GetRelationshipEvidenceAsync` + content-hash fallback wiring. |
