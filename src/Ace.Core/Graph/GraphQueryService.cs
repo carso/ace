@@ -4,7 +4,7 @@ namespace Ace.Core.Graph;
 
 /// <summary>
 /// Stateless query service operating on one RelationshipGraph (T4, REQ-DC001-30..33).
-/// Provides 8 read operations with filtering, traversal caps and deterministic ordering.
+/// Provides 9 read operations with filtering, traversal caps and deterministic ordering.
 /// </summary>
 public sealed class GraphQueryService
 {
@@ -277,6 +277,39 @@ public sealed class GraphQueryService
         }
 
         return new PathResult(true, pathNodes, pathEdges, truncated);
+    }
+
+    // ─── 9. GetRelationshipEvidence (m-3: GraphEvidence read-model projection) ──────────
+
+    /// <summary>
+    /// Evidence projection for a single relationship id (REQ-DC001-16). Unknown id yields
+    /// <c>null</c> — a typed empty, never an exception (mirrors <see cref="GetNode"/>).
+    /// Scans the aggregate's deduplicated annotated edge indexes, so the id matched is always
+    /// the ADR-003 identity and the result is independent of index enumeration order (one
+    /// match maximum).
+    /// </summary>
+    public GraphEvidence? GetRelationshipEvidence(string relationshipId)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(relationshipId);
+
+        foreach (var entry in _snapshot.OutgoingIndex)
+        {
+            foreach (var edge in entry.Value)
+            {
+                if (!string.Equals(edge.RelationshipId, relationshipId, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                // Referential integrity was validated by RelationshipGraph.Create, so both
+                // endpoints resolve.
+                var source = _snapshot.UnderlyingGraph.GetNode(edge.SourceId);
+                var target = _snapshot.UnderlyingGraph.GetNode(edge.TargetId);
+                return RelationshipVocabulary.ToEvidence(edge, source, target);
+            }
+        }
+
+        return null;
     }
 
     // ─── Private helpers ────────────────────────────────────────────────────────

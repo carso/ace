@@ -23,6 +23,32 @@ public static class RelationshipVocabulary
     /// ADR-001 may add Confidence.Manual later; NOT added in this feature.
     /// </summary>
     public static Confidence DiscoveryMethodOf(GraphEdge edge) => edge.Confidence;
+
+    /// <summary>
+    /// Composes the <see cref="GraphEvidence"/> read-model from an existing edge plus its two
+    /// endpoint nodes (REQ-DC001-16, m-3). This is a pure projection over <see cref="GraphEdge"/>:
+    /// no new persisted field, no vocabulary change, no new model type (ADR-001).
+    /// The relationship id is the annotated ADR-003 identity when present, otherwise the
+    /// deterministic computation from the (source, type, target) triple.
+    /// </summary>
+    public static GraphEvidence ToEvidence(GraphEdge edge, GraphNode source, GraphNode target)
+    {
+        ArgumentNullException.ThrowIfNull(edge);
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+
+        return new GraphEvidence(
+            RelationshipId: edge.RelationshipId
+                ?? RelationshipGraph.ComputeRelationshipId(edge.SourceId, edge.Type, edge.TargetId),
+            SourceId: source.Id,
+            TargetId: target.Id,
+            Relationship: edge.Type,
+            DiscoveryMethod: DiscoveryMethodOf(edge),
+            ConfidenceScore: edge.ConfidenceScore,
+            Evidence: edge.Evidence,
+            Location: edge.Location,
+            Analyzer: edge.Analyzer);
+    }
 }
 
 /// <summary>

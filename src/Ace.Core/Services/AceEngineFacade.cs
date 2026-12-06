@@ -619,7 +619,21 @@ public sealed class AceEngineFacade
             ? BuildAndPersistGraph(root, options, discovery, session)
             : persistedGraph!;
 
-        AttachSnapshot(session, forcePersist: needsRebuild);
+        // N-1: when every freshness gate passed, the persisted aggregate IS the aggregate a
+        // rebuild would produce (RelationshipGraph.Create is deterministic over the same
+        // ICodeGraph — same rel ids, same graph id, same indexes). Reuse it instead of running
+        // a second normalization pass. No re-persist: the file already matches memory.
+        // The stale paths above (schema / analyzer / revision / changed-file gates) are
+        // untouched, so a mismatched graph.json still rebuilds via AttachSnapshot(forcePersist: true).
+        if (!needsRebuild && loadedSnapshot is not null)
+        {
+            session.GraphSnapshot = loadedSnapshot;
+            session.Query = new GraphQueryService(loadedSnapshot);
+        }
+        else
+        {
+            AttachSnapshot(session, forcePersist: needsRebuild);
+        }
 
         _logger.LogInformation(
             "ACE {Operation} repository={Repository} durationMs={DurationMs} files={FileCount} nodes={NodeCount} edges={EdgeCount} stale={Stale}",
@@ -687,7 +701,9 @@ public sealed class AceEngineFacade
     /// <summary>
     /// Builds (and optionally persists) the <see cref="RelationshipGraph"/> snapshot for a session
     /// and binds a <see cref="GraphQueryService"/> to it (T6, ADR-002/ADR-006).
-    /// M-7: GraphIntegrityException from a corrupt graph is caught here to force rebuild (NFR-10).
+    /// M-7 / N-2: snapshot construction goes through <see cref="BuildSnapshotSafely"/>, which
+    /// absorbs a <see cref="GraphIntegrityException"/> and leaves the session on the raw graph
+    /// (NFR-10) instead of failing the load.
     /// </summary>
     private void AttachSnapshot(RepoSession session, bool forcePersist)
     {
@@ -705,25 +721,43 @@ public sealed class AceEngineFacade
             BuiltAtUtc = DateTime.UtcNow,
         };
 
+        var (snapshot, query) = BuildSnapshotSafely(session.Graph, metadata, _logger);
+        session.GraphSnapshot = snapshot;
+        session.Query = query;
+
+        if (forcePersist && snapshot is not null)
+        {
+            // Persist with the metadata block so subsequent loads can detect staleness (REQ-DC001-40/41).
+            _graphStore.Save(snapshot, session.RootPath, session.Options.IndexPath);
+        }
+    }
+
+    /// <summary>
+    /// Builds the <see cref="RelationshipGraph"/> snapshot and its <see cref="GraphQueryService"/>,
+    /// absorbing a <see cref="GraphIntegrityException"/> as a loader rejection (M-7 / NFR-10):
+    /// both outputs are null and the session keeps serving the raw <see cref="ICodeGraph"/> while
+    /// legacy queries continue to work.
+    /// Internal so the defensive branch is unit-testable with a graph no analyzer would ever emit
+    /// (a dangling edge) — N-2.
+    /// </summary>
+    internal static (RelationshipGraph? Snapshot, GraphQueryService? Query) BuildSnapshotSafely(
+        ICodeGraph graph,
+        GraphMetadata metadata,
+        ILogger logger)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        ArgumentNullException.ThrowIfNull(metadata);
+        ArgumentNullException.ThrowIfNull(logger);
+
         try
         {
-            var snapshot = RelationshipGraph.Create(session.Graph, metadata);
-            session.GraphSnapshot = snapshot;
-            session.Query = new GraphQueryService(snapshot);
-
-            if (forcePersist)
-            {
-                // Persist with the metadata block so subsequent loads can detect staleness (REQ-DC001-40/41).
-                _graphStore.Save(snapshot, session.RootPath, session.Options.IndexPath);
-            }
+            var snapshot = RelationshipGraph.Create(graph, metadata);
+            return (snapshot, new GraphQueryService(snapshot));
         }
         catch (GraphIntegrityException ex)
         {
-            // M-7: A freshly-built graph should never have integrity violations, but if it does
-            // (e.g. edge-case parser produced dangling edges), fall back gracefully.
-            _logger.LogWarning(ex, "Graph integrity violation during snapshot attachment; using raw graph");
-            session.GraphSnapshot = null;
-            session.Query = null;
+            logger.LogWarning(ex, "Graph integrity violation during snapshot attachment; using raw graph");
+            return (null, null);
         }
     }
 
@@ -934,6 +968,27 @@ public sealed class AceEngineFacade
             "ACE {Operation} repository={Repository} durationMs={DurationMs} from={FromId} to={ToId} found={Found} hops={HopCount}",
             "path_find", session.RootPath, stopwatch.ElapsedMilliseconds, fromId, toId, result.Found, Math.Max(0, result.NodeIds.Count - 1));
         return result;
+    }
+
+    /// <summary>
+    /// Evidence projection for one relationship id (m-3, REQ-DC001-16). Purely additive read
+    /// surface over the existing snapshot: an unknown <paramref name="relationshipId"/> returns
+    /// <c>null</c> (typed empty, never an exception), and no existing DTO shape is touched.
+    /// </summary>
+    public async Task<GraphEvidence?> GetRelationshipEvidenceAsync(
+        string repositoryPath,
+        string relationshipId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(relationshipId);
+        var stopwatch = Stopwatch.StartNew();
+        var session = await GetSessionAsync(repositoryPath).ConfigureAwait(false);
+        var evidence = RequireQuery(session).GetRelationshipEvidence(relationshipId);
+
+        _logger.LogInformation(
+            "ACE {Operation} repository={Repository} durationMs={DurationMs} relationship={RelationshipId} found={Found}",
+            "relationship_evidence_get", session.RootPath, stopwatch.ElapsedMilliseconds, relationshipId, evidence is not null);
+        return evidence;
     }
 
     /// <summary>Cached per-repository state shared by all facade operations.</summary>
