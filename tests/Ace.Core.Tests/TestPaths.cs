@@ -50,7 +50,20 @@ public static class TestPaths
             ?? throw new DirectoryNotFoundException("Could not locate Ace.sln above the test binary.");
     }
 
-    private static void CopyDirectory(string source, string destination)
+    /// <summary>
+    /// Directory names that must never be cloned with the fixture (DEF-001): ACE artifacts left
+    /// behind by manual CLI/MCP smoke runs, VCS metadata and build output. Compared against the
+    /// directory *name* at any depth, case-insensitively (Windows).
+    /// </summary>
+    private static readonly IReadOnlySet<string> SkippedDirectoryNames =
+        new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".ace", ".git", "bin", "obj" };
+
+    /// <summary>
+    /// Recursively copies <paramref name="source"/> into <paramref name="destination"/>, skipping
+    /// stray artifact directories. Public so the DEF-001 regression test can prove the skip against
+    /// a deliberately polluted source tree without mutating the shared, tracked fixture.
+    /// </summary>
+    public static void CopyDirectory(string source, string destination)
     {
         Directory.CreateDirectory(destination);
 
@@ -61,7 +74,13 @@ public static class TestPaths
 
         foreach (var subDirectory in Directory.EnumerateDirectories(source))
         {
-            CopyDirectory(subDirectory, Path.Combine(destination, Path.GetFileName(subDirectory)));
+            var name = Path.GetFileName(subDirectory);
+            if (SkippedDirectoryNames.Contains(name))
+            {
+                continue; // DEF-001: a polluted fixture must not leak into a test copy.
+            }
+
+            CopyDirectory(subDirectory, Path.Combine(destination, name));
         }
     }
 }

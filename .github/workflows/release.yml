@@ -36,3 +36,4 @@ jobs:
             plugin/ace-qoder.zip
             plugin/ace-codex.zip
             plugin/ace-gemini.zip
+            plugin/ace-claude.zip

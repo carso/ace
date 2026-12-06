@@ -19,6 +19,9 @@ public sealed record GitDiffResult(
     IReadOnlyList<string> ChangedFiles,
     string? Error = null);
 
+/// <summary>Result of <see cref="IGitService.GetHeadCommitAsync"/> (ADR-006).</summary>
+public sealed record GitHeadResult(bool Available, string? Sha, string? Error = null);
+
 /// <summary>
 /// Git abstraction (SRS §13). Implemented by shelling out to the git CLI; never throws —
 /// failures surface as structured "unavailable / no-repo" results.
@@ -30,4 +33,7 @@ public interface IGitService
 
     /// <summary>Changed files per <c>git diff --name-only &lt;range&gt;</c> (repository-relative paths).</summary>
     Task<GitDiffResult> GetDiffFilesAsync(string repositoryPath, string range, CancellationToken cancellationToken = default);
+
+    /// <summary>Returns the current HEAD commit SHA via <c>git rev-parse HEAD</c> (ADR-006).</summary>
+    Task<GitHeadResult> GetHeadCommitAsync(string repositoryPath, CancellationToken cancellationToken = default);
 }

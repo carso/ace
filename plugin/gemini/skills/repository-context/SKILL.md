@@ -30,6 +30,12 @@ context deterministically — prefer it over ad-hoc guessing.
    - `ace_dependencies_get`: outgoing dependencies of a symbol.
    - `ace_graph_query`: neighbors of a graph node id (with direction).
    - `ace_status`: index/graph health (versions, staleness, failed files).
+4. Relationship-graph tools (ACE-DC-001 — 5 additions):
+   - `ace_graph_get`: full renderer-neutral graph snapshot (`{metadata, nodes[], edges[]}`); filter by `project`, `nodeTypes`, `relationshipTypes`.
+   - `ace_node_get`: fetch a single node by exact `nodeId`; unknown ids return `{found:false}` (typed empty, not an error).
+   - `ace_relationships_get`: relationships of a node (`direction`: `Incoming` | `Outgoing` | `Both` [default]); optional `relationshipTypes` filter; result may carry `truncated:true`.
+   - `ace_graph_expand`: bounded BFS from a node (default `depth=2`); returns `{nodes[], edges[], depthReached, truncated}`; filter by `relationshipTypes`, `project`.
+   - `ace_relationship_path_find`: shortest relationship path between `fromId` and `toId` (default `maxDepth=3`); returns `{found, nodeIds[], relationships[]}`.
 
 ## Notes
 

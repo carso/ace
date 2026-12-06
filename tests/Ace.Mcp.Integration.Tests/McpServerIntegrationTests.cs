@@ -174,6 +174,12 @@ public sealed class McpServerIntegrationTests(McpServerFixture fixture) : IClass
         "ace_dependencies_get",
         "ace_graph_build",
         "ace_graph_query",
+        // ACE-DC-001 T6: relationship-graph query surface.
+        "ace_graph_get",
+        "ace_graph_expand",
+        "ace_node_get",
+        "ace_relationships_get",
+        "ace_relationship_path_find",
         "ace_impact_analyze",
         "ace_risk_analyze",
         "ace_tests_affected",
@@ -183,7 +189,7 @@ public sealed class McpServerIntegrationTests(McpServerFixture fixture) : IClass
     ];
 
     [Fact]
-    public async Task ListTools_ReturnsExactlyTheTwelveAceTools()
+    public async Task ListTools_ReturnsTheExpectedAceToolSet()
     {
         var tools = await CallWithTimeoutAsync(ct => fixture.Client.ListToolsAsync(cancellationToken: ct));
 

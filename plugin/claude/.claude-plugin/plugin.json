@@ -1,0 +1,19 @@
+{
+  "name": "ace",
+  "version": "0.1.0",
+  "description": "Change impact, risk, affected tests, regression scope and repository context for code changes. All intelligence lives in ACE Core and is exposed through the ACE MCP server; this plugin is a thin Claude Code adapter.",
+  "author": {
+    "name": "ACE"
+  },
+  "homepage": "https://github.com/carso/ace",
+  "repository": "https://github.com/carso/ace",
+  "license": "MIT",
+  "keywords": [
+    "ace",
+    "change-impact",
+    "regression",
+    "code-graph",
+    "repository-context",
+    "mcp"
+  ]
+}

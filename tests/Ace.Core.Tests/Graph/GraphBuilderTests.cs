@@ -274,4 +274,19 @@ public sealed class GraphBuilderTests
             TestPaths.DeleteDirectoryQuietly(otherRoot);
         }
     }
+
+    [Fact]
+    public void BuildSnapshot_ProducesValidRelationshipGraph()
+    {
+        // M-2: GraphBuilder.BuildSnapshot is now tested (was dead code)
+        var data = SampleRepoGraph.Data;
+        var request = new GraphBuildRequest("/repo", "rev1", "0.1.0", new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+
+        var snapshot = new GraphBuilder().BuildSnapshot(data.AnalyzedFiles, data.Projects, request);
+
+        Assert.StartsWith("g_", snapshot.GraphId);
+        Assert.True(snapshot.Metadata.NodeCount > 0);
+        Assert.True(snapshot.Metadata.EdgeCount > 0);
+        Assert.Equal("rev1", snapshot.Metadata.RepositoryRevision);
+    }
 }

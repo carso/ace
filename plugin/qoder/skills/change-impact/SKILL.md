@@ -30,6 +30,12 @@ never guess impact when ACE can compute it.
 4. If the user asks how much regression testing is needed, call
    `ace_regression_scope` — it combines impact + risk + affected tests into a
    recommended scope.
+5. For deeper relationship evidence (ACE-DC-001):
+   - Call `ace_relationship_path_find` between a changed node and a suspect affected
+     node to confirm whether the impact path is real and which relationships carry it
+     (default `maxDepth=3`; filter `relationshipTypes` to e.g. `Calls`,`DependsOn`).
+   - Call `ace_graph_expand` on a high-risk node to map its surrounding blast-radius
+     up to a chosen `depth` (default 2); returns `{nodes[], edges[], depthReached, truncated}`.
 
 ## Notes
 

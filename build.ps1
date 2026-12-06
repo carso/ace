@@ -10,6 +10,7 @@
 #                                     Qoder plugin folder is self-contained)
 #   plugin\codex\dist\win-x64\*      (same in-package copy for the Codex plugin)
 #   plugin\gemini\dist\win-x64\*     (same in-package copy for the Gemini extension)
+#   plugin\claude\dist\win-x64\*     (same in-package copy for the Claude Code plugin)
 
 param(
     [switch]$SkipTests
@@ -60,9 +61,9 @@ try {
         Compress-Archive -DestinationPath $zipPath
     Write-Host "    -> $zipPath ($('{0:N0}' -f (Get-Item $zipPath).Length) bytes)" -ForegroundColor Green
 
-    # Stage the same published MCP server inside the Codex and Gemini plugin
-    # packages (their manifests point at dist/win-x64/Ace.Mcp.Server.exe).
-    foreach ($adapter in 'codex', 'gemini') {
+    # Stage the same published MCP server inside the Codex, Gemini and Claude
+    # plugin packages (their manifests point at dist/win-x64/Ace.Mcp.Server.exe).
+    foreach ($adapter in 'codex', 'gemini', 'claude') {
         Write-Host "==> staging MCP server into plugin\$adapter\dist\win-x64 (self-contained plugin)" -ForegroundColor Cyan
         $adapterDist = Join-Path (Join-Path (Join-Path 'plugin' $adapter) 'dist') 'win-x64'
         if (Test-Path $adapterDist) {
@@ -95,6 +96,8 @@ try {
     Get-ChildItem (Join-Path (Join-Path (Join-Path 'plugin' 'codex') 'dist') 'win-x64') | Format-Table Name, Length, LastWriteTime
     Write-Host '==> Gemini extension package contents (plugin\gemini\dist\win-x64):' -ForegroundColor Green
     Get-ChildItem (Join-Path (Join-Path (Join-Path 'plugin' 'gemini') 'dist') 'win-x64') | Format-Table Name, Length, LastWriteTime
+    Write-Host '==> Claude Code plugin package contents (plugin\claude\dist\win-x64):' -ForegroundColor Green
+    Get-ChildItem (Join-Path (Join-Path (Join-Path 'plugin' 'claude') 'dist') 'win-x64') | Format-Table Name, Length, LastWriteTime
 }
 finally {
     Pop-Location

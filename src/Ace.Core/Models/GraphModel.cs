@@ -98,6 +98,10 @@ public sealed record GraphEdge
     public string? Analyzer { get; init; }
 
     public DateTime? CreatedAt { get; init; }
+
+    /// <summary>Deterministic relationship identifier (ADR-003). Null only on legacy/in-memory
+    /// edges that predate this feature; recomputed on demand, never required for construction.</summary>
+    public string? RelationshipId { get; init; }
 }
 
 /// <summary>Structured repository context (FR-002).</summary>

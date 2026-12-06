@@ -65,3 +65,11 @@ jobs:
           path: plugin/ace-gemini.zip
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload Claude Code plugin package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ace-claude-plugin
+          path: plugin/ace-claude.zip
+          if-no-files-found: error
+          retention-days: 14

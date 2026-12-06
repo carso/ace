@@ -20,6 +20,13 @@ to run, or when scoping regression testing for a diff range.
    the affected test list with reasons.
 4. For how much regression testing is needed, call `ace_regression_scope` —
    it combines impact + risk + affected tests into a recommended scope.
+5. For deeper evidence when the `evidence` trail is insufficient:
+   - `ace_relationship_path_find`: trace the shortest relationship path between a
+     changed component and a suspect downstream component (default `maxDepth=3`);
+     useful to confirm whether an apparent impact is real and which edges carry it.
+   - `ace_graph_expand`: map the blast-radius around a high-risk node up to a chosen
+     `depth` (default 2); filter by `relationshipTypes` (e.g. `Calls`, `DependsOn`)
+     to isolate the most relevant edges.
 
 ## Repository context
 
@@ -38,6 +45,12 @@ a task spans multiple layers (API → service → repository).
    - `ace_dependencies_get`: outgoing dependencies of a symbol.
    - `ace_graph_query`: neighbors of a graph node id (with direction).
    - `ace_status`: index/graph health (versions, staleness, failed files).
+4. Relationship-graph tools (ACE-DC-001 — 5 additions):
+   - `ace_graph_get`: full renderer-neutral graph snapshot (`{metadata, nodes[], edges[]}`); filter by `project`, `nodeTypes`, `relationshipTypes`.
+   - `ace_node_get`: fetch a single node by exact `nodeId`; unknown ids return `{found:false}` (typed empty, not an error).
+   - `ace_relationships_get`: relationships of a node (`direction`: `Incoming` | `Outgoing` | `Both` [default]); optional `relationshipTypes` filter; result may carry `truncated:true`.
+   - `ace_graph_expand`: bounded BFS from a node (default `depth=2`); returns `{nodes[], edges[], depthReached, truncated}`; filter by `relationshipTypes`, `project`.
+   - `ace_relationship_path_find`: shortest relationship path between `fromId` and `toId` (default `maxDepth=3`); returns `{found, nodeIds[], relationships[]}`.
 
 ## Notes
 

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "ace": {
+      "command": "${CLAUDE_PLUGIN_ROOT}/dist/win-x64/Ace.Mcp.Server.exe",
+      "args": []
+    }
+  }
+}

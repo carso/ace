@@ -27,6 +27,9 @@ When neither is given, use the git working tree changes.
    the evidence trail.
 4. If the risk is High, recommend calling `ace_regression_scope` (or the
    `/regression` command) next.
+5. For deeper evidence when the trail is insufficient: call `ace_relationship_path_find`
+   between a changed node and a suspect affected node to confirm the real path, or
+   `ace_graph_expand` on a high-risk node to map its surrounding blast-radius.
 
 User arguments: {{args}}
 """

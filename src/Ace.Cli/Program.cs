@@ -275,6 +275,8 @@ graphQueryCommand.Options.Add(directionOption);
 var graphCommand = new Command("graph", "Code graph operations.");
 graphCommand.Arguments.Add(pathArgument);
 graphCommand.Subcommands.Add(graphQueryCommand);
+graphCommand.Subcommands.Add(Cli.BuildGraphGetCommand(pathArgument, graphJson));
+graphCommand.Subcommands.Add(Cli.BuildGraphExpandCommand(pathArgument, graphJson));
 graphQueryCommand.SetAction(async (parseResult, cancellationToken) => await Cli.RunAsync(async () =>
 {
     // 'path' is declared on the parent 'graph' command and inherited here.
@@ -480,6 +482,8 @@ rootCommand.Subcommands.Add(statusCommand);
 rootCommand.Subcommands.Add(analyzeCommand);
 rootCommand.Subcommands.Add(impactCommand);
 rootCommand.Subcommands.Add(graphCommand);
+rootCommand.Subcommands.Add(Cli.BuildNodeCommand(pathArgument));
+rootCommand.Subcommands.Add(Cli.BuildRelationshipCommand(pathArgument));
 rootCommand.Subcommands.Add(contextCommand);
 rootCommand.Subcommands.Add(testsCommand);
 rootCommand.Subcommands.Add(regressionCommand);
@@ -492,7 +496,7 @@ return await rootCommand.Parse(args).InvokeAsync();
 internal sealed class CliException(string message) : Exception(message);
 
 /// <summary>Shared CLI plumbing: services, error handling and output helpers.</summary>
-internal static class Cli
+internal static partial class Cli
 {
     /// <summary>AceJson conventions (camelCase, enums as strings) with indentation for humans.</summary>
     public static readonly JsonSerializerOptions IndentedJson = new(AceJson.Options) { WriteIndented = true };
@@ -599,4 +603,222 @@ internal static class Cli
 
     public static string Join(IReadOnlyList<string> values)
         => values.Count == 0 ? "-" : string.Join(", ", values);
+
+    // ─── ACE-DC-001 T6 graph/node/relationship verb builders ────────────────────────
+
+    public static Command BuildGraphGetCommand(Argument<string> pathArgument, Option<bool> sharedJson)
+    {
+        var cmd = new Command("get", "Return a renderer-neutral snapshot of the relationship graph (nodes + edges + metadata).");
+        var json = CreateJsonOption();
+        var project = new Option<string?>("--project") { Description = "Filter to nodes belonging to a specific project." };
+        var nodeTypes = new Option<string[]>("--node-type") { Description = "Node-type filter (repeatable).", Arity = ArgumentArity.ZeroOrMore };
+        var relTypes = new Option<string[]>("--relationship-type") { Description = "Relationship (edge)-type filter (repeatable).", Arity = ArgumentArity.ZeroOrMore };
+        cmd.Options.Add(json); cmd.Options.Add(project); cmd.Options.Add(nodeTypes); cmd.Options.Add(relTypes);
+        cmd.SetAction(async (parseResult, cancellationToken) => await RunAsync(async () =>
+        {
+            var path = parseResult.GetValue(pathArgument)!;
+            RequireDirectory(path);
+            var filters = BuildCliFilters(parseResult.GetValue(nodeTypes), parseResult.GetValue(relTypes), parseResult.GetValue(project));
+            var facade = CreateFacade();
+            var snapshot = await facade.GetGraphAsync(path, filters, cancellationToken);
+            if (UseJson(parseResult, json)) { PrintJson(snapshot); }
+            else
+            {
+                Console.WriteLine($"Graph snapshot — {snapshot.Nodes.Count} node(s), {snapshot.Edges.Count} edge(s)");
+                Cli.PrintKv("graphId", snapshot.Metadata.GraphId);
+                Cli.PrintKv("revision", snapshot.Metadata.RepositoryRevision);
+                Cli.PrintKv("analyzer", snapshot.Metadata.AnalyzerVersion);
+                Cli.PrintKv("schema", snapshot.Metadata.SchemaVersion.ToString());
+            }
+            return 0;
+        }, cancellationToken));
+        return cmd;
+    }
+
+    public static Command BuildGraphExpandCommand(Argument<string> pathArgument, Option<bool> sharedJson)
+    {
+        var seedArg = new Argument<string>("nodeId") { Description = "Seed node id." };
+        var depthOpt = new Option<int>("--depth") { Description = "BFS depth (default 2).", DefaultValueFactory = _ => 2 };
+        var relTypes = new Option<string[]>("--relationship-type") { Description = "Relationship (edge)-type filter (repeatable).", Arity = ArgumentArity.ZeroOrMore };
+        var project = new Option<string?>("--project") { Description = "Project filter." };
+        var cmd = new Command("expand", "Expand a neighbourhood sub-graph around a node up to a bounded BFS depth.");
+        var json = CreateJsonOption();
+        cmd.Arguments.Add(seedArg);
+        cmd.Options.Add(json); cmd.Options.Add(depthOpt); cmd.Options.Add(relTypes); cmd.Options.Add(project);
+        cmd.SetAction(async (parseResult, cancellationToken) => await RunAsync(async () =>
+        {
+            var path = parseResult.GetValue(pathArgument)!;
+            var nodeId = parseResult.GetValue(seedArg)!;
+            var depth = parseResult.GetValue(depthOpt);
+            RequireDirectory(path);
+            var filters = BuildCliFilters(null, parseResult.GetValue(relTypes), parseResult.GetValue(project));
+            var facade = CreateFacade();
+            var result = await facade.ExpandNodeAsync(path, nodeId, depth, filters, cancellationToken);
+            if (UseJson(parseResult, json)) { PrintJson(result); }
+            else
+            {
+                Console.WriteLine($"Expand '{nodeId}' — {result.Nodes.Count} node(s), {result.Edges.Count} edge(s), depth {result.DepthReached}{(result.Truncated ? " [truncated]" : string.Empty)}");
+                foreach (var node in result.Nodes)
+                {
+                    Console.WriteLine($"  - [{node.Type}] {node.Id}");
+                }
+            }
+            return 0;
+        }, cancellationToken));
+        return cmd;
+    }
+
+    public static Command BuildNodeCommand(Argument<string> pathArgument)
+    {
+        var cmd = new Command("node", "Graph node operations.");
+        cmd.Arguments.Add(pathArgument);
+        var getCmd = new Command("get", "Fetch a single graph node by exact id.");
+        var idArg = new Argument<string>("nodeId") { Description = "Exact graph node id." };
+        var json = CreateJsonOption();
+        getCmd.Arguments.Add(idArg); getCmd.Options.Add(json);
+        getCmd.SetAction(async (parseResult, cancellationToken) => await RunAsync(async () =>
+        {
+            var path = parseResult.GetValue(pathArgument)!;
+            var nodeId = parseResult.GetValue(idArg)!;
+            RequireDirectory(path);
+            var facade = CreateFacade();
+            var result = await facade.GetNodeAsync(path, nodeId, cancellationToken);
+            if (UseJson(parseResult, json)) { PrintJson(result); }
+            else if (!result.Found) { Console.WriteLine($"Node not found: {nodeId}"); }
+            else
+            {
+                var n = result.Node!;
+                Console.WriteLine($"Node {n.Id}");
+                Cli.PrintKv("type", n.Type.ToString());
+                Cli.PrintKv("name", n.Name);
+                Cli.PrintKv("project", n.Project ?? "-");
+                Cli.PrintKv("file", n.FilePath ?? "-");
+            }
+            return 0;
+        }, cancellationToken));
+        cmd.Subcommands.Add(getCmd);
+        return cmd;
+    }
+
+    public static Command BuildRelationshipCommand(Argument<string> pathArgument)
+    {
+        var cmd = new Command("relationship", "Relationship (edge) queries over the graph.");
+        cmd.Arguments.Add(pathArgument);
+
+        var listCmd = new Command("list", "List relationships incident on a node (incoming | outgoing | both).");
+        var listJson = CreateJsonOption();
+        var listIdArg = new Argument<string>("nodeId") { Description = "Exact graph node id." };
+        var listDirOpt = new Option<string>("--direction") { Description = "both | incoming | outgoing (default both).", DefaultValueFactory = _ => "both" };
+        var listRelOpt = new Option<string[]>("--relationship-type") { Description = "Relationship-type filter (repeatable).", Arity = ArgumentArity.ZeroOrMore };
+        listCmd.Arguments.Add(listIdArg);
+        listCmd.Options.Add(listJson); listCmd.Options.Add(listDirOpt); listCmd.Options.Add(listRelOpt);
+        listCmd.SetAction(async (parseResult, cancellationToken) => await RunAsync(async () =>
+        {
+            var path = parseResult.GetValue(pathArgument)!;
+            var nodeId = parseResult.GetValue(listIdArg)!;
+            var dir = ParseDirection(parseResult.GetValue(listDirOpt)!);
+            RequireDirectory(path);
+            var filters = BuildCliFilters(null, parseResult.GetValue(listRelOpt), null);
+            var facade = CreateFacade();
+            List<GraphEdgeView> rows = [];
+            bool truncated = false;
+            if (dir != EdgeDirection.Outgoing)
+            {
+                var incoming = await facade.GetIncomingRelationshipsAsync(path, nodeId, filters, cancellationToken);
+                rows.AddRange(incoming.Relationships); truncated |= incoming.Truncated;
+            }
+            if (dir != EdgeDirection.Incoming)
+            {
+                var outgoing = await facade.GetOutgoingRelationshipsAsync(path, nodeId, filters, cancellationToken);
+                rows.AddRange(outgoing.Relationships); truncated |= outgoing.Truncated;
+            }
+            var payload = new RelationshipListResult(rows, truncated);
+            if (UseJson(parseResult, listJson)) { PrintJson(payload); }
+            else
+            {
+                Console.WriteLine($"Relationships on '{nodeId}' [{dir}] — {rows.Count} edge(s){(truncated ? " [truncated]" : string.Empty)}");
+                foreach (var e in rows)
+                {
+                    Console.WriteLine($"  {e.SourceId} --{e.Relationship}--> {e.TargetId}  ({e.RelationshipId})");
+                }
+            }
+            return 0;
+        }, cancellationToken));
+        cmd.Subcommands.Add(listCmd);
+
+        var pathCmd = new Command("path", "Find the shortest relationship path between two nodes (single path only).");
+        var pathJson = CreateJsonOption();
+        var fromArg = new Argument<string>("fromId") { Description = "Source node id." };
+        var toArg = new Argument<string>("toId") { Description = "Destination node id." };
+        var depthOpt = new Option<int>("--max-depth") { Description = "Maximum BFS depth (default 3).", DefaultValueFactory = _ => GraphQueryService.DefaultMaxDepth };
+        var relOpt = new Option<string[]>("--relationship-type") { Description = "Relationship-type filter (repeatable).", Arity = ArgumentArity.ZeroOrMore };
+        pathCmd.Arguments.Add(fromArg); pathCmd.Arguments.Add(toArg);
+        pathCmd.Options.Add(pathJson); pathCmd.Options.Add(depthOpt); pathCmd.Options.Add(relOpt);
+        pathCmd.SetAction(async (parseResult, cancellationToken) => await RunAsync(async () =>
+        {
+            var path = parseResult.GetValue(pathArgument)!;
+            var fromId = parseResult.GetValue(fromArg)!;
+            var toId = parseResult.GetValue(toArg)!;
+            var maxDepth = parseResult.GetValue(depthOpt);
+            RequireDirectory(path);
+            var filters = BuildCliFilters(null, parseResult.GetValue(relOpt), null);
+            var facade = CreateFacade();
+            var result = await facade.FindRelationshipPathAsync(path, fromId, toId, filters, maxDepth, cancellationToken);
+            if (UseJson(parseResult, pathJson)) { PrintJson(result); }
+            else if (!result.Found) { Console.WriteLine($"No path found between '{fromId}' and '{toId}' within depth {maxDepth}."); }
+            else
+            {
+                Console.WriteLine($"Path ({result.NodeIds.Count - 1} hop(s)){(result.Truncated ? " [truncated]" : string.Empty)}:");
+                for (var i = 0; i < result.NodeIds.Count; i++)
+                {
+                    Console.WriteLine($"  {result.NodeIds[i]}");
+                    if (i < result.Relationships.Count)
+                    {
+                        var e = result.Relationships[i];
+                        Console.WriteLine($"    --{e.Relationship}-->  ({e.RelationshipId})");
+                    }
+                }
+            }
+            return 0;
+        }, cancellationToken));
+        cmd.Subcommands.Add(pathCmd);
+        return cmd;
+    }
+
+    private static GraphQueryFilters? BuildCliFilters(string[]? nodeTypes, string[]? relTypes, string? project)
+    {
+        IReadOnlyList<NodeType>? n = null;
+        if (nodeTypes is { Length: > 0 })
+        {
+            var list = new List<NodeType>(nodeTypes.Length);
+            foreach (var value in nodeTypes)
+            {
+                if (!Enum.TryParse<NodeType>(value, ignoreCase: true, out var nt) || !Enum.IsDefined(nt))
+                {
+                    throw new CliException($"Unknown --node-type '{value}'. Valid: {string.Join(", ", Enum.GetNames<NodeType>())}.");
+                }
+                list.Add(nt);
+            }
+            n = list;
+        }
+        IReadOnlyList<EdgeType>? r = null;
+        if (relTypes is { Length: > 0 })
+        {
+            var list = new List<EdgeType>(relTypes.Length);
+            foreach (var value in relTypes)
+            {
+                if (!Enum.TryParse<EdgeType>(value, ignoreCase: true, out var et) || !Enum.IsDefined(et))
+                {
+                    throw new CliException($"Unknown --relationship-type '{value}'. Valid: {string.Join(", ", Enum.GetNames<EdgeType>())}.");
+                }
+                list.Add(et);
+            }
+            r = list;
+        }
+        if (n is null && r is null && string.IsNullOrWhiteSpace(project))
+        {
+            return null;
+        }
+        return new GraphQueryFilters(n, r, string.IsNullOrWhiteSpace(project) ? null : project!);
+    }
 }
