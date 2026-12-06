@@ -489,6 +489,59 @@ public sealed class AceEngineFacadeTests : IDisposable
         Assert.All(incoming.Relationships, e => Assert.Equal(service.Id, e.TargetId));
     }
 
+    // ─── m-3: GraphEvidence read surface (additive facade operation) ────────────────────────
+
+    [Fact]
+    public async Task GetRelationshipEvidenceAsync_KnownEdge_MatchesEdgeViewFields()
+    {
+        // GraphEvidence is reachable from a production path and mirrors the edge view exactly.
+        var facade = new AceEngineFacade();
+        var snapshot = await facade.GetGraphAsync(_repo);
+        var edge = snapshot.Edges.First(e => e.Evidence is not null);
+
+        var evidence = await facade.GetRelationshipEvidenceAsync(_repo, edge.RelationshipId);
+
+        Assert.NotNull(evidence);
+        Assert.Equal(edge.RelationshipId, evidence!.RelationshipId);
+        Assert.Equal(edge.SourceId, evidence.SourceId);
+        Assert.Equal(edge.TargetId, evidence.TargetId);
+        Assert.Equal(edge.Relationship, evidence.Relationship);
+        Assert.Equal(edge.DiscoveryMethod, evidence.DiscoveryMethod);
+        Assert.Equal(edge.ConfidenceScore, evidence.ConfidenceScore);
+        Assert.Equal(edge.Evidence, evidence.Evidence);
+        Assert.Equal(edge.Location, evidence.Location);
+
+        // Endpoints resolve to the very nodes the edge connects.
+        var source = await facade.GetNodeAsync(_repo, evidence.SourceId);
+        var target = await facade.GetNodeAsync(_repo, evidence.TargetId);
+        Assert.True(source.Found);
+        Assert.True(target.Found);
+        Assert.Equal(edge.SourceId, source.Node!.Id);
+        Assert.Equal(edge.TargetId, target.Node!.Id);
+    }
+
+    [Fact]
+    public async Task GetRelationshipEvidenceAsync_UnknownRelationshipId_ReturnsNull()
+    {
+        // Typed empty, never an exception (same contract as GetNodeAsync).
+        var facade = new AceEngineFacade();
+
+        var evidence = await facade.GetRelationshipEvidenceAsync(_repo, "rel_0000000000000000");
+
+        Assert.Null(evidence);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task GetRelationshipEvidenceAsync_BlankRelationshipId_IsRejected(string relationshipId)
+    {
+        var facade = new AceEngineFacade();
+
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            facade.GetRelationshipEvidenceAsync(_repo, relationshipId));
+    }
+
     // ─── M-1/M-9: Staleness gates wired via LoadGraph in facade hot path ─────────────────
 
     [Fact]
@@ -499,11 +552,11 @@ public sealed class AceEngineFacadeTests : IDisposable
         await facade.GetStatusAsync(_repo); // initial build
 
         var graphPath = Path.Combine(_repo, ".ace", "graph.json");
-        // Rewrite with schemaVersion=999 using JsonDocument for reliability
+        // Rewrite with an out-of-range schema version (N-3: never hard-code the current value)
         var original = File.ReadAllText(graphPath);
         var modified = System.Text.RegularExpressions.Regex.Replace(
             original,
-            @"(""schemaVersion""\s*:\s*)1(?!\d)",
+            $@"(""schemaVersion""\s*:\s*){GraphSchema.CurrentVersion}(?!\d)",
             "${1}999");
         File.WriteAllText(graphPath, modified);
         // Verify the mutation took effect
@@ -515,9 +568,54 @@ public sealed class AceEngineFacadeTests : IDisposable
 
         Assert.True(status.Stale);
         Assert.StartsWith("g_", status.GraphId);
-        // Verify the graph.json was rebuilt with correct schema
+        // Verify the graph.json was rebuilt with the current schema version
         var rebuilt = File.ReadAllText(graphPath);
-        Assert.Contains("\"schemaVersion\": 1", rebuilt);
+        Assert.Contains($"\"schemaVersion\": {GraphSchema.CurrentVersion}", rebuilt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task LoadSession_FreshPersistedSnapshot_ReusesLoadedSnapshotWithoutRepersist()
+    {
+        // N-1: when every freshness gate passes, LoadSession reuses the persisted aggregate
+        // (one normalization pass) instead of rebuilding it — behaviour (ids, counts, metadata)
+        // is unchanged, and the snapshot is the persisted object itself.
+        var facade = new AceEngineFacade();
+        var initial = await facade.GetStatusAsync(_repo);
+        Assert.False(initial.Stale);
+
+        var graphPath = Path.Combine(_repo, ".ace", "graph.json");
+        DateTime persistedBuiltAt;
+        string persistedGraphId;
+        using (var doc = JsonDocument.Parse(File.ReadAllText(graphPath)))
+        {
+            var meta = doc.RootElement.GetProperty("metadata");
+            persistedBuiltAt = meta.GetProperty("builtAtUtc").GetDateTime();
+            persistedGraphId = meta.GetProperty("graphId").GetString()!;
+        }
+
+        var writtenAt = File.GetLastWriteTimeUtc(graphPath);
+
+        // New facade instance → cache miss → LoadSession over the same, still-current artifacts.
+        var facade2 = new AceEngineFacade();
+        var reloaded = await facade2.GetGraphAsync(_repo);
+
+        // Snapshot populated and identical to the persisted one …
+        Assert.True(reloaded.Nodes.Count >= 30);
+        Assert.True(reloaded.Edges.Count >= 60);
+        Assert.Equal(persistedGraphId, reloaded.Metadata.GraphId);
+        // … and it *is* the loaded snapshot: builtAtUtc is the persisted timestamp rather than a
+        // freshly recomputed one (AttachSnapshot would have stamped DateTime.UtcNow and repersisted).
+        Assert.Equal(persistedBuiltAt, reloaded.Metadata.BuiltAtUtc);
+        Assert.Equal(GraphSchema.CurrentVersion, reloaded.Metadata.SchemaVersion);
+        // … and nothing was rewritten (no second write, no re-normalization side effects).
+        Assert.Equal(writtenAt, File.GetLastWriteTimeUtc(graphPath));
+
+        // Status keeps reporting the same identity through the reuse path.
+        var status2 = await facade2.GetStatusAsync(_repo);
+        Assert.Equal(initial.GraphId, status2.GraphId);
+        Assert.Equal(initial.RepositoryRevision, status2.RepositoryRevision);
+        Assert.Equal(initial.EdgeCount, status2.EdgeCount);
+        Assert.False(status2.Stale);
     }
 
     [Fact]
