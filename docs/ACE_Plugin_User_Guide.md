@@ -242,7 +242,7 @@ ACE indexes **lazily on first use** and updates **incrementally** — no manual 
 
 ## 7. MCP Tools Reference
 
-ACE exposes **12 MCP tools**. All tools require an **absolute `repositoryPath`**. Errors are returned as:
+ACE exposes **17 MCP tools**. All tools require an **absolute `repositoryPath`**. Errors are returned as:
 
 ```json
 { "error": { "code": "...", "message": "..." } }
@@ -278,6 +278,11 @@ These share a common parameter set:
 | `ace_dependencies_get` | `repositoryPath`, `symbol` | Outgoing dependencies of a symbol |
 | `ace_graph_build` | `repositoryPath` | Force rebuild of the code graph |
 | `ace_graph_query` | `repositoryPath`, `nodeId`, `edgeTypes`?, `direction` (`Incoming`/`Outgoing`/`Both`, default `Both`) | Graph neighbors of a node |
+| `ace_graph_get` | `repositoryPath`, `project`?, `nodeTypes`?, `relationshipTypes`? | Renderer-neutral snapshot of the relationship graph (nodes + edges + metadata). See [API contracts](ACE-DC001-api-contracts.md). |
+| `ace_node_get` | `repositoryPath`, `nodeId` | Fetch a single node by exact id; not-found is a typed empty `{ found: false, node: null }`. |
+| `ace_relationships_get` | `repositoryPath`, `nodeId`, `direction`?, `relationshipTypes`? | Incident relationships on a node (incoming / outgoing / both). |
+| `ace_graph_expand` | `repositoryPath`, `nodeId`, `depth`?, `relationshipTypes`?, `project`? | Bounded BFS sub-graph around a seed node (induced edges only). |
+| `ace_relationship_path_find` | `repositoryPath`, `fromId`, `toId`, `relationshipTypes`?, `maxDepth`? | Shortest relationship path between two nodes (single path only). |
 | `ace_repository_analyze` | `repositoryPath` | Discovery + index build/refresh; returns repo context (file counts, languages, frameworks, build systems, test projects) |
 | `ace_status` | `repositoryPath` | Engine/index health: `apiVersion`, `indexed`, `fileCount`, `nodeCount`, `edgeCount`, `stale`, `failedFiles`, etc. |
 

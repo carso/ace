@@ -60,6 +60,18 @@ ACE follows an **Engine First** architecture.
 
 The MCP server and CLI are thin adapters over the same core engine.
 
+### Relationship Graph Engine (ACE-DC-001)
+
+The code relationship graph is built on a dedicated engine and query surface. See:
+
+- [Graph domain model](docs/ACE-DC001-graph-domain-model.md)
+- [Node and edge conventions](docs/ACE-DC001-node-edge-conventions.md)
+- [Relationship semantics](docs/ACE-DC001-relationship-semantics.md)
+- [API contracts (facade · MCP · CLI)](docs/ACE-DC001-api-contracts.md)
+- [Persistence strategy](docs/ACE-DC001-persistence-strategy.md)
+- [Visualization integration contract](docs/ACE-DC001-visualization-integration.md)
+- [Test coverage & traceability](docs/ACE-DC001-test-coverage.md)
+
 ## Key Capabilities
 
 | Capability | Description |

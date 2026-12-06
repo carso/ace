@@ -80,6 +80,19 @@ public sealed class GraphBuilder
         return _graph;
     }
 
+    /// <summary>
+    /// Produces an immutable RelationshipGraph snapshot from an already-built ICodeGraph
+    /// with metadata, relationship IDs and referential-integrity validation (T3, REQ-DC001-20/21).
+    /// </summary>
+    public RelationshipGraph BuildSnapshot(
+        IReadOnlyCollection<AnalyzedFile> analyzedFiles,
+        IReadOnlyCollection<CsprojInfo> projectFiles,
+        GraphBuildRequest request)
+    {
+        var graph = Build(analyzedFiles, projectFiles);
+        return RelationshipGraph.Create(graph, request);
+    }
+
     // ---------------------------------------------------------------- nodes
 
     private void AddProjectNode(string projectName, string? filePath = null)

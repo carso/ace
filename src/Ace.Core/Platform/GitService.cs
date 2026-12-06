@@ -54,6 +54,28 @@ public sealed class GitService : IGitService
         return new GitDiffResult(Available: true, IsRepository: true, range, files);
     }
 
+    public async Task<GitHeadResult> GetHeadCommitAsync(string repositoryPath, CancellationToken cancellationToken = default)
+    {
+        var result = await RunGitAsync(repositoryPath, ["rev-parse", "HEAD"], cancellationToken).ConfigureAwait(false);
+        if (result is null)
+        {
+            return new GitHeadResult(Available: false, Sha: null, Error: "git executable not found");
+        }
+
+        if (!result.Value.Process.Success)
+        {
+            return new GitHeadResult(Available: true, Sha: null, Error: result.Value.Process.StandardError.Trim());
+        }
+
+        var sha = result.Value.Process.StandardOutput.Trim();
+        // m-11: validate SHA shape (40 lowercase hex) before accepting
+        if (sha.Length == 40 && System.Text.RegularExpressions.Regex.IsMatch(sha, "^[0-9a-f]{40}$"))
+        {
+            return new GitHeadResult(Available: true, Sha: sha);
+        }
+        return new GitHeadResult(Available: true, Sha: null, Error: "git rev-parse returned non-SHA output");
+    }
+
     private async Task<(ProcessResult Process, string WorkingDirectory)?> RunGitAsync(
         string repositoryPath,
         string[] arguments,
