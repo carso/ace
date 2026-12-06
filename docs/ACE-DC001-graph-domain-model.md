@@ -53,7 +53,22 @@ type** (REQ-DC001-51).
 
 The relationship-graph feature **does not introduce new enums** (ADR-001). The wire
 vocabularies `NodeType` and `EdgeType` (in `Models/GraphModel.cs`) are unchanged; serialized
-strings, ordinal values and round-trip behaviour are identical. Two code-level aliases are
+strings, ordinal values and round-trip behaviour are identical.
+
+**Spec-vocabulary mapping (ACE-DC-001 Task 2 → implementation, ADR-001 alias policy):**
+
+| Spec name           | Implementation type                                  | Kind |
+|---------------------|------------------------------------------------------|------|
+| `GraphNode`         | `Models/GraphModel.cs::GraphNode` (extended with stable ids) | existing type, reused |
+| `GraphEdge`         | `Models/GraphModel.cs::GraphEdge` (additive `RelationshipId?`) | existing type, extended |
+| `RelationshipGraph` | `Graph/RelationshipGraph.cs`                          | new aggregate wrapping `ICodeGraph` (ADR-002) |
+| `GraphMetadata`     | `Models/GraphMetadata.cs`                             | new record |
+| `GraphNodeType`     | `Models/GraphModel.cs::NodeType` — intentional name mapping: the pre-existing `NodeType` enum is kept as the single source of truth; no second node-type enum is created (ADR-001, reuse constraint REQ-DC001-02). `RelationshipVocabulary.GraphNodeTypeAliasNote` records the alias. | alias of existing enum |
+| `RelationshipType`  | `Models/GraphModel.cs::EdgeType` — alias only; MCP/CLI surfaces adopt the term (`relationshipTypes`, `--relationship-type`). `RelationshipVocabulary.RelationshipTypeAliasNote` records it. | alias of existing enum |
+| `DiscoveryMethod`   | `Models/GraphModel.cs::Confidence` (`Observed`, `Calculated`, `Inferred`) via `RelationshipVocabulary.DiscoveryMethodOf(edge)`. | alias of existing enum |
+| `GraphEvidence`     | `Graph/RelationshipVocabulary.cs::GraphEvidence`      | new read-model DTO |
+
+Two code-level aliases are
 provided in `Graph/RelationshipVocabulary.cs` for terminology clarity:
 
 - **RelationshipType** ≡ `EdgeType` (same enum, same serialized strings; alias only — see

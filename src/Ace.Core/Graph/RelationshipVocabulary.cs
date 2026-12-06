@@ -12,6 +12,13 @@ public static class RelationshipVocabulary
     public const string RelationshipTypeAliasNote = "RelationshipType is an alias of EdgeType.";
 
     /// <summary>
+    /// Documentation note: the ACE-DC-001 spec name GraphNodeType is satisfied by the existing
+    /// NodeType enum (Models/GraphModel.cs) — no second node-type enum is introduced (ADR-001,
+    /// reuse constraint REQ-DC001-02). See docs/ACE-DC001-graph-domain-model.md §2 for the mapping.
+    /// </summary>
+    public const string GraphNodeTypeAliasNote = "GraphNodeType is an alias of NodeType.";
+
+    /// <summary>
     /// DiscoveryMethod is satisfied by Confidence (Observed/Calculated/Inferred) — alias method.
     /// ADR-001 may add Confidence.Manual later; NOT added in this feature.
     /// </summary>
