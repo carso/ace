@@ -27,6 +27,10 @@ Then summarize the result for the user: risk level/score, changed components,
 direct and indirect affected components, affected projects/APIs/tests and the
 evidence trail. If the risk is High, recommend calling `ace_regression_scope`.
 
+For deeper evidence when the trail is insufficient: call `ace_relationship_path_find`
+between a changed node and a suspect affected node to confirm the real path, or
+`ace_graph_expand` on a high-risk node to map its surrounding blast-radius.
+
 ## CLI equivalent
 
 ```text
