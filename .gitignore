@@ -8,6 +8,9 @@ dist/
 # ACE per-repository index data
 .ace/
 
+# AISF governance state (local audit trail: reports, ADRs, state, history)
+.aisf/
+
 # IDE / tooling
 .vs/
 .vscode/
